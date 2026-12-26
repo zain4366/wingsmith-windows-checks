@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 REPO = os.path.abspath(os.environ['CI_REPO'])
-PARTS = {'T13': 'CD', 'T18': 'BCDEFG', 'T19': 'ABCDEF'}
+PARTS = {'T13': 'CD', 'T14': 'ABCDE', 'T18': 'BCDEFG', 'T19': 'ABCDEF'}
 SHARED = ('vitest.json', 'pytest_*.xml', 'e2e.json')                  # these runs are the same for every task: one machine runs them, every task reads them
 LAPTOP = {'13D-B6': 'reads part C of Task 10 (sharp text and pictures on a real screen), which does not run on these machines'}
 
@@ -88,7 +88,7 @@ def main(argv):
     for t in tasks:
         for cmd in ('vitest', 'pytest', 'e2e'):
             _code, text = run(t, cmd); counts[cmd] = text.splitlines()[-1] if text else cmd
-        if t != 'T13':
+        if t in ('T18', 'T19'):
             xml = sorted(glob.glob(os.path.join(folder(t), 'pytest_*.xml')))
             if os.path.exists(os.path.join(folder(t), 'vitest.json')):
                 run(t, 'names', os.path.join(folder(t), 'vitest.json'))

@@ -172,8 +172,8 @@ jobs:
         shell: bash
         env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
         run: |
-          cd src && mkdir -p results/ci_logs test-results results/T6/logs results/T13 results/T18 results/T19 && rm -rf results/*/data*/
-          bash ../starter/pack.sh pack "../records-$WHERE.bin" results/ci_logs results/T13 results/T18 results/T19 results/T6/logs test-results
+          cd src && mkdir -p results/ci_logs test-results results/T6/logs results/T13 results/T14 results/T18 results/T19 && rm -rf results/*/data*/
+          bash ../starter/pack.sh pack "../records-$WHERE.bin" results/ci_logs results/T13 results/T14 results/T18 results/T19 results/T6/logs test-results
 
       - name: Records
         if: always()

@@ -1,11 +1,14 @@
 [
-  {"on": true, "name": "tests", "ui": true, "run": ["run_T19.ps1 -Stages pytest,vitest"]},
+  {"on": true, "name": "tests", "ui": true, "run": ["run_T19.ps1 -Stages cargo,pytest,vitest,accuracy", "run_T13.ps1 -Stages static"]},
   {"on": true, "name": "e2e", "ui": true, "run": ["run_T19.ps1 -Stages e2e"]},
-  {"on": false, "name": "T19-fly", "run": ["run_T19.ps1 -Stages appD"]},
+  {"on": true, "name": "T19-fly", "run": ["run_T19.ps1 -Stages appD"]},
   {"on": true, "name": "T19-fuselage-assistant-flow-files", "run": ["run_T19.ps1 -Stages appA,appE,appF"]},
-  {"on": true, "name": "T18-planes-motor-sizing", "run": ["run_T18.ps1 -Stages appC"]},
-  {"on": false, "name": "T18-print", "run": ["run_T18.ps1 -Stages appF,appG"]},
+  {"on": true, "name": "T18-planes-motor-sizing", "run": ["run_T18.ps1 -Stages appB,appC,appD"]},
+  {"on": true, "name": "T18-print", "run": ["run_T18.ps1 -Stages appF,appG"]},
+  {"on": true, "name": "T14-solver", "run": ["run_T14.ps1 -Stages solver"]},
+  {"on": true, "name": "T14-performance-structure", "run": ["run_T14.ps1 -Stages appA,appB"]},
+  {"on": true, "name": "T14-loads-planform-propellers", "run": ["run_T14.ps1 -Stages appC,appD,appE"]},
   {"on": true, "name": "T13-notes", "run": ["t13_app.ps1 -Target both -Part C"]},
-  {"on": false, "name": "T13-scan-window", "run": ["t13_app.ps1 -Target tauri -Part D"]},
-  {"on": false, "name": "T13-scan-edge", "run": ["t13_app.ps1 -Target edge -Part D"]}
+  {"on": true, "name": "T13-scan-window", "run": ["t13_app.ps1 -Target tauri -Part D"]},
+  {"on": true, "name": "T13-scan-edge", "run": ["t13_app.ps1 -Target edge -Part D"]}
 ]
