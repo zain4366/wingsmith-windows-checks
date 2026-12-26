@@ -206,7 +206,9 @@ jobs:
 
       - name: Verdicts
         id: verdicts
-        run: CI_REPO=src python3 starter/collect.py records records/verdicts.md | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+        run: |
+          python3 -m venv judge && judge/bin/pip install -q numpy          # t14_checks.py reads its curves with it
+          CI_REPO=src judge/bin/python starter/collect.py records records/verdicts.md | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
 
       - name: Records back to the project, encrypted
         if: always()
