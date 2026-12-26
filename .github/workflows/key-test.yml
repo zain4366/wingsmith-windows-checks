@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: zain4366/Flexfoil_upgrade
-          ref: d553930
+          ref: d553930f170fdaae4b42d5dce2212dc2f6acdb2f
           token: ${{ secrets.WINGSMITH_READ_TOKEN }}
           persist-credentials: false
           path: src
