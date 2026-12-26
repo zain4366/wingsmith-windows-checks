@@ -1,6 +1,6 @@
 [
-  {"on": false, "name": "tests", "ui": true, "run": ["run_T19.ps1 -Stages cargo,pytest,vitest,accuracy", "run_T13.ps1 -Stages static"]},
-  {"on": false, "name": "e2e", "ui": true, "run": ["run_T19.ps1 -Stages e2e"]},
+  {"on": true, "name": "tests", "ui": true, "run": ["run_T19.ps1 -Stages pytest,vitest"]},
+  {"on": true, "name": "e2e", "ui": true, "run": ["run_T19.ps1 -Stages e2e"]},
   {"on": false, "name": "T19-fly", "run": ["run_T19.ps1 -Stages appD"]},
   {"on": false, "name": "T19-fuselage-assistant-flow-files", "run": ["run_T19.ps1 -Stages appA,appE,appF"]},
   {"on": false, "name": "T18-planes-motor-sizing", "run": ["run_T18.ps1 -Stages appB,appC,appD"]},
