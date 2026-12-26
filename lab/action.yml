@@ -1,0 +1,40 @@
+name: Windows lab
+description: The laptop's folder layout around src, so that its tools\*.ps1 run as they are (workspace\.venv, workspace\tools\node22)
+
+runs:
+  using: composite
+  steps:
+    - name: Python
+      id: py
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: starter/lab/action.yml
+
+    - name: Node
+      uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        package-manager-cache: false
+
+    - name: Laptop folder layout
+      shell: powershell
+      run: |
+        $flex = $env:GITHUB_WORKSPACE; $py = "$flex\.venv\Scripts\python.exe"
+        New-Item -ItemType Directory -Force -Path "$flex\tools\node22" | Out-Null
+        Copy-Item -Recurse -Force "$(Split-Path (Get-Command node).Source)\*" "$flex\tools\node22"
+        & "${{ steps.py.outputs.python-path }}" -m venv "$flex\.venv"
+        # the same list as on the laptop: solver and engine, their tests, and what reads the saved reports, cutter files and pictures
+        & $py -m pip install -q --disable-pip-version-check "maturin>=1.5,<2" pytest httpx matplotlib pandas plotly "pyinstaller>=6,<7" neuralfoil==0.3.3 aerosandbox==4.2.10 casadi==3.7.2 "starlette>=0.36" "uvicorn[standard]>=0.27" pypdf==7.4.2 python-docx==1.2.0 pygcode setuptools
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        & $py -m pip install -q --disable-pip-version-check --no-deps -e "$flex\src\packages\wingsmith_science"
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        # the solver module lies in the source folder (built here or taken from the archive)
+        Set-Content -Encoding ascii -Path "$flex\.venv\Lib\site-packages\flexfoil_src.pth" -Value "$flex\src\packages\flexfoil-python\src"
+
+    - name: Root packages (Playwright)
+      shell: powershell
+      run: |
+        & starter\quiet.ps1 npm_root "npm ci --no-audit --no-fund"
+        exit $LASTEXITCODE

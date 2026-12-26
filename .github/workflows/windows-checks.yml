@@ -1,0 +1,222 @@
+name: Windows checks
+
+# Fetches the private source, builds the desktop app once and runs the checks of rows.json on it, several machines side by side, with the laptop's own
+# scripts. The last job judges all records. Nothing of the app becomes readable: see README.md. No pull_request trigger, on purpose.
+on:
+  push:
+    branches: [checks]
+    paths: [source.txt, rows.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-checks
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: powershell
+
+env:
+  OFFLINE: "true"
+  CARGO_TERM_COLOR: never
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      built: ${{ steps.built.outputs.cache-hit }}
+      rows: ${{ steps.rows.outputs.rows }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: starter, persist-credentials: false }
+
+      - name: Source
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: bash starter/fetch.sh
+
+      - name: Rows
+        id: rows
+        shell: bash
+        run: echo "rows=$(jq -c '[.[] | select(.on) | .run |= join("\n")]' starter/rows.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Name of this build
+        id: key
+        shell: bash
+        run: echo "key=app-${{ hashFiles('src/src-tauri/src/**', 'src/src-tauri/loading/**', 'src/src-tauri/tauri.conf.json', 'src/src-tauri/Cargo.lock', 'src/crates/**', 'src/Cargo.lock', 'src/flexfoil-ui/src/**', 'src/flexfoil-ui/boot/**', 'src/flexfoil-ui/public/**', 'src/flexfoil-ui/index.html', 'src/flexfoil-ui/package-lock.json', 'src/packages/**/src/**/*.py', 'src/packages/**/src/**/*.json', 'src/packages/**/pyproject.toml', 'src/tools/build_sidecar.ps1', 'src/tools/sidecar_entry.py', 'src/tools/build_tauri.ps1') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Is it built already?
+        id: built
+        uses: actions/cache/restore@v4
+        with: { lookup-only: true, enableCrossOsArchive: true, path: built.bin, key: "${{ steps.key.outputs.key }}" }
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.built != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env: { WHERE: build }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: starter, persist-credentials: false }
+
+      - name: Source
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: bash starter/fetch.sh
+
+      - uses: ./starter/lab
+
+      - name: Build the solver, the interface and the Python module
+        run: |
+          rustup -q target add wasm32-unknown-unknown
+          # wasm-pack 0.13.1, the same file and checksum as tools\setup_env.ps1
+          $tgz = "$env:RUNNER_TEMP\wasm-pack.tar.gz"
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-pc-windows-msvc.tar.gz' -OutFile $tgz
+          if ((Get-FileHash -Algorithm SHA256 $tgz).Hash -ne '4fd5375c2f85bae92c3e8fb14ad0d27b8fb92e85f4397064d9e66a94a79d6fae') { throw 'wasm-pack checksum' }
+          & "$env:SystemRoot\System32\tar.exe" -xzf $tgz -C $env:RUNNER_TEMP
+          Copy-Item "$env:RUNNER_TEMP\wasm-pack-v0.13.1-x86_64-pc-windows-msvc\wasm-pack.exe" "$env:USERPROFILE\.cargo\bin\"
+          & starter\quiet.ps1 build_all "powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_all.ps1 -Only wasm_pack,npm_ci_ui,npm_build,copy_static,maturin_develop"
+          exit $LASTEXITCODE
+
+      - name: Build the engine and the desktop app
+        run: |
+          foreach ($s in 'setup_T2', 'build_sidecar', 'build_tauri') {
+            & starter\quiet.ps1 $s "powershell -NoProfile -ExecutionPolicy Bypass -File tools\$s.ps1"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Pack the built app
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: |
+          cd src && bash ../starter/pack.sh pack ../built.bin pkg flexfoil-ui/dist packages/flexfoil-python/src/flexfoil/_static packages/flexfoil-python/src/flexfoil/*.pyd \
+            src-tauri/binaries src-tauri/target/release/wingsmith.exe src-tauri/target/release/wingsmith-sidecar.exe src-tauri/target/release/sidecar_internal
+
+      - name: Keep it for the other machines
+        uses: actions/cache/save@v4
+        with: { enableCrossOsArchive: true, path: built.bin, key: "${{ needs.plan.outputs.key }}" }
+
+      - name: Pack the logs
+        if: always()
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: cd src && mkdir -p results/ci_logs results/T1/logs results/T2/logs && bash ../starter/pack.sh pack ../records-build.bin results/ci_logs results/T1/logs results/T2/logs
+
+      - name: Records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: records-build, path: records-build.bin, retention-days: 1, compression-level: 0 }
+
+  checks:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: windows-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.rows) }}
+    name: ${{ matrix.name }}
+    env: { WHERE: "${{ matrix.name }}" }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: starter, persist-credentials: false }
+
+      - name: Source
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: bash starter/fetch.sh
+
+      - name: The built app
+        uses: actions/cache/restore@v4
+        with: { fail-on-cache-miss: true, enableCrossOsArchive: true, path: built.bin, key: "${{ needs.plan.outputs.key }}" }
+
+      - name: Unpack it
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: bash starter/pack.sh open built.bin src && rm built.bin
+
+      - uses: ./starter/lab
+
+      - name: Packages of the interface
+        if: matrix.ui
+        run: |
+          & starter\quiet.ps1 npm_ui "cd flexfoil-ui && npm ci --no-audit --no-fund"
+          exit $LASTEXITCODE
+
+      - name: Checks
+        env:
+          CI: ""                          # as on the laptop: no second try for a test that fails
+          T7_E2E_SWIFTSHADER: "1"         # the wind tunnel specs calculate on the processor here
+          LINES: ${{ matrix.run }}
+        run: |
+          & .venv\Scripts\python.exe -c "import flexfoil; r = flexfoil.naca('2412').solve(alpha=5, Re=1e6, store=False); print('NACA 2412 CL', r.cl, 'CD', r.cd, r.converged)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $bad = 0; $n = 0
+          foreach ($l in ($env:LINES -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+            $n++; Write-Host $l
+            & starter\quiet.ps1 "line$n" "powershell -NoProfile -ExecutionPolicy Bypass -File tools\$l"
+            if ($LASTEXITCODE -ne 0) { $bad++ }
+          }
+          exit $bad
+
+      - name: Pack the records
+        if: always()
+        shell: bash
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: |
+          cd src && mkdir -p results/ci_logs test-results results/T6/logs results/T13 results/T18 results/T19 && rm -rf results/*/data*/
+          bash ../starter/pack.sh pack "../records-$WHERE.bin" results/ci_logs results/T13 results/T18 results/T19 results/T6/logs test-results
+
+      - name: Records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "records-${{ matrix.name }}", path: "records-${{ matrix.name }}.bin", retention-days: 1, compression-level: 0 }
+
+  verdicts:
+    needs: [plan, build, checks]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write                     # the draft release with the encrypted records
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: starter, persist-credentials: false }
+
+      - name: Source
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: bash starter/fetch.sh
+
+      - name: Records of all machines
+        uses: actions/download-artifact@v4
+        with: { pattern: records-*, path: packed, merge-multiple: true }
+
+      - name: Unpack them
+        env: { KEY: "${{ secrets.WINGSMITH_READ_TOKEN }}" }
+        run: for f in packed/*.bin; do n=$(basename "$f" .bin); mkdir -p "records/$n"; bash starter/pack.sh open "$f" "records/$n"; done
+
+      - name: Verdicts
+        id: verdicts
+        run: CI_REPO=src python3 starter/collect.py records records/verdicts.md | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+
+      - name: Records back to the project, encrypted
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p records/judged && cp src/results/T*/checks_*.json records/judged/ 2>/dev/null || true
+          tar -czf records.tgz records
+          openssl cms -encrypt -binary -aes256 -outform DER -in records.tgz -out records.cms starter/records.crt
+          split -b 1900M -d records.cms "records-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.cms."
+          gh release create "records-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --repo "$GITHUB_REPOSITORY" --draft --title "records $GITHUB_RUN_ID" --notes "" "records-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT".cms.* > /dev/null
+          echo "records: $(( $(wc -c < records.cms) / 1000000 )) MB"
+          # keep the last six drafts of this kind
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft and (.tag_name | test("^(records-|key-test)")))] | sort_by(.created_at) | reverse | .[6:][] | .id' | while read -r i; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$i"; done
