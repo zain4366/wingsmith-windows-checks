@@ -1,0 +1,47 @@
+name: Key test
+
+# Can this repository read the private source with the key in the secret WINGSMITH_READ_TOKEN? Prints answers, never the key or a file name.
+on:
+  push:
+    branches: [checks]
+    paths: [".github/workflows/key-test.yml"]
+
+permissions:
+  contents: write            # a draft release, to see whether encrypted records can go back that way
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: What GitHub says to the key
+        env:
+          KEY: ${{ secrets.WINGSMITH_READ_TOKEN }}
+        run: |
+          if [ -z "$KEY" ]; then echo "RESULT the secret WINGSMITH_READ_TOKEN is empty or not there"; exit 1; fi
+          ask() { curl -s -o /dev/null -D /tmp/h -w '%{http_code}' -H "Authorization: Bearer $KEY" -H 'Accept: application/vnd.github+json' "https://api.github.com/$1"; }
+          echo "RESULT key itself: $(ask user)"
+          echo "RESULT expires: $(grep -i '^github-authentication-token-expiration' /tmp/h | cut -d' ' -f2 | tr -d '\r')"
+          echo "RESULT repository: $(ask repos/zain4366/Flexfoil_upgrade)"
+          echo "RESULT contents: $(ask repos/zain4366/Flexfoil_upgrade/git/ref/heads/main)"
+
+      - name: Fetch the source
+        uses: actions/checkout@v5
+        with:
+          repository: zain4366/Flexfoil_upgrade
+          ref: d553930
+          token: ${{ secrets.WINGSMITH_READ_TOKEN }}
+          persist-credentials: false
+          path: src
+
+      - name: What came
+        run: |
+          echo "RESULT files: $(git -C src ls-files | wc -l), commit $(git -C src rev-parse --short HEAD)"
+          if git -C src config --get-regexp 'http.*extraheader' > /dev/null; then echo "RESULT the key is still in the folder"; exit 1; fi
+
+      - name: A draft release as the way back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo test > probe.txt
+          gh release create key-test --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "key test" --notes "" probe.txt > /dev/null && echo "RESULT draft release: ok"
