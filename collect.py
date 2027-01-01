@@ -17,9 +17,11 @@ import subprocess
 import sys
 
 REPO = os.path.abspath(os.environ['CI_REPO'])
-PARTS = {'T13': 'CD', 'T14': 'ABCDE', 'T18': 'BCDEFG', 'T19': 'ABCDEF'}
+PARTS = {'T13': 'CD', 'T14': 'ABCDE', 'T18': 'BCDEFG', 'T19': 'ABCDEF', 'T20': 'ABCDEFGHI', 'T21': 'ABCDEFGHI', 'T22': 'ABCDEF'}
 SHARED = ('vitest.json', 'pytest_*.xml', 'e2e.json')                  # these runs are the same for every task: one machine runs them, every task reads them
-LAPTOP = {'13D-B6': 'reads part C of Task 10 (sharp text and pictures on a real screen), which does not run on these machines'}
+LAPTOP = {'13D-B6': 'reads part C of Task 10 (sharp text and pictures on a real screen), which does not run on these machines',
+          '20I-3': 'times of single pictures, which need a graphics card', '21I-7': 'times of single pictures, which need a graphics card',
+          '22A-3': 'times of single pictures, which need a graphics card'}
 
 
 def folder(task):
@@ -67,8 +69,8 @@ def judge(task, part):
         checks = json.load(f)
     bad = [k for k, v in checks.items() if not v['pass']]
     accepted = {ln.split()[2] for ln in text.splitlines() if ln.startswith('ACCEPTED ')}
-    later = [k for k in bad if k in LAPTOP]
-    return len(checks), [(k, f"{checks[k]['title']}: {json.dumps(checks[k]['value'], default=str, ensure_ascii=False)[:700]}") for k in bad if k not in accepted and k not in LAPTOP], later
+    later = [k for k in bad if k.split()[0] in LAPTOP]
+    return len(checks), [(k, f"{checks[k]['title']}: {json.dumps(checks[k]['value'], default=str, ensure_ascii=False)[:700]}") for k in bad if k not in accepted and k not in later], later
 
 
 def measured(task, part):
@@ -88,7 +90,7 @@ def main(argv):
     for t in tasks:
         for cmd in ('vitest', 'pytest', 'e2e'):
             _code, text = run(t, cmd); counts[cmd] = text.splitlines()[-1] if text else cmd
-        if t in ('T18', 'T19'):
+        if t not in ('T13', 'T14'):
             xml = sorted(glob.glob(os.path.join(folder(t), 'pytest_*.xml')))
             if os.path.exists(os.path.join(folder(t), 'vitest.json')):
                 run(t, 'names', os.path.join(folder(t), 'vitest.json'))
@@ -115,7 +117,7 @@ def main(argv):
     if names:
         print('\n### Tests that failed\n'); print('\n'.join(f'- {n}' for n in names[:40]))
     if open_:
-        print('\n### Only the laptop can judge\n'); print('\n'.join(f'- {k}: {LAPTOP[k]}' for k in open_))
+        print('\n### Only the laptop can judge\n'); print('\n'.join(f'- {k}: {LAPTOP[k.split()[0]]}' for k in open_))
     with open(argv[1], 'w', encoding='utf-8') as f:
         f.write('\n'.join(details) + '\n')
     return 1 if failures or names else 0
