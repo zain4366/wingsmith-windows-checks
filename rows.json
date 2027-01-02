@@ -1,5 +1,5 @@
 [
-  {"on": true, "name": "T23-release", "run": ["setup_T23.ps1 -Only", "run_T23.ps1 -Stages server,gate,release"]},
+  {"on": true, "name": "T23-release", "run": ["setup_T23.ps1 -Only", "run_T23.ps1 -Stages server,gate,release,checksA,checksB,summary"]},
   {"on": false, "name": "tests", "ui": true, "run": ["run_T22.ps1 -Stages pytest,vitest"]},
   {"on": false, "name": "e2e", "ui": true, "run": ["run_T22.ps1 -Stages e2e"]},
   {"on": false, "name": "T22-pages-logs", "run": ["run_T22.ps1 -Stages appA,appB"]},
